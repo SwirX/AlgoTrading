@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project data artifacts
+data/raw/*
+data/processed/*
+data/features/*
+data/external/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/features/.gitkeep
+!data/external/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# Experiments
+experiments/*
+!experiments/.gitkeep
+
+# Parquet files
+*.parquet
