@@ -39,5 +39,14 @@ data/external/*
 experiments/*
 !experiments/.gitkeep
 
+# Logs
+logs/
+
+# Model artifacts (runtime generated)
+models/current_*.txt
+models/current_*.json
+models/*_history.json
+models/*.features.json
+
 # Parquet files
 *.parquet
