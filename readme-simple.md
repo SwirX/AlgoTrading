@@ -179,14 +179,21 @@ This runs continuously. The robot watches Bitcoin prices every 5 minutes
 (during market-like hours), makes predictions, and executes paper trades.
 No API keys needed. Let it run for days or weeks.
 
-### 4. Paper Trade US Stocks
+### 4. Paper Trade US Stocks (No Account Needed)
+```bash
+python main.py --paper --source yahoo --symbol AAPL
+```
+Uses Yahoo Finance — **no account, no API key, no sign-up.** Just works.
+Apple stock data straight out of the box.
+
+### 5. Paper Trade US Stocks (With Alpaca)
 ```bash
 export ALPACA_API_KEY="your_key_here"
 export ALPACA_SECRET_KEY="your_secret_here"
 python main.py --paper --symbol AAPL
 ```
-Same as above but for US stocks (Apple in this example). Requires a FREE
-account at https://alpaca.markets — takes 5 minutes to sign up.
+Same but uses Alpaca. You need a free account, but Alpaca gives you a proper
+paper trading dashboard where you can see your positions and history online.
 
 ### 5. Force the Robot to Retrain
 ```bash
@@ -213,20 +220,86 @@ return.
 | Alpaca (stocks) | ⚠️ Only if trading stocks | Free at https://alpaca.markets |
 | A computer to run 24/7 | ⚠️ For paper trading | Your laptop works (as long as it stays on) |
 
-### Setting Up Alpaca for Stocks (5 Minutes)
+### Setting Up Alpaca for Stocks (Optional — Only If You Want a Dashboard)
 
-1. Go to https://alpaca.markets
-2. Click "Get Started" → "Individual"
-3. Sign up (it's free, no money required)
-4. Go to the dashboard → "API Keys"
-5. Copy the Key ID and Secret Key
-6. In your terminal:
+> **Shortcut:** If you just want to test the robot, use `--source yahoo` instead
+> of Alpaca — no sign-up needed, works immediately. Only bother with Alpaca if
+> you want a web dashboard to see your paper trading history visually.
+
+Alpaca is 100% free. You don't need to deposit any money. It gives you a
+**paper trading account** with $100,000 of fake money and a web dashboard.
+
+**⚠️ Important:** Do NOT sign up for "Connect Your App" or "OAuth" — that's for
+letting other people use your app, not for trading yourself. You want a plain
+**trading account**, same as a normal person opening a brokerage account.
+
+**Step 1 — Go directly to the sign-up page**
+- Open this link: https://app.alpaca.markets/signup
+- (Or go to https://alpaca.markets → click "Get Started" → pick the option
+  that says "Stock trading for individuals")
+- This is a standard brokerage account sign-up. It asks for your name, address,
+  etc. — that's normal even for paper trading.
+
+**Step 2 — Sign up and verify your email**
+- Fill in the form and submit
+- Check your email for a confirmation link and click it
+
+**Step 3 — Log into your dashboard**
+- Go to https://app.alpaca.markets and log in
+- You'll see your account dashboard
+
+**Step 4 — Find your API keys**
+- On the left sidebar, look for **"API Keys"**
+  (if you don't see it, click your profile icon / settings)
+- Click **"Generate New Key"**
+- A popup shows two values:
+
+  ```
+  API Key ID:     AK12345ABCDEFG...
+  Secret Key:     abcDEF123456789...
+  ```
+
+- **Copy both of them right now.** The Secret Key is shown only once — if you
+  close the popup, you'll have to delete that key and generate a new one.
+
+**Step 6 — Set the keys on your computer**
+- Open your terminal (Command Prompt on Windows, Terminal on Mac/Linux)
+- Type these two lines (replacing the values with your actual keys):
+
 ```bash
-export ALPACA_API_KEY="paste_key_id_here"
-export ALPACA_SECRET_KEY="paste_secret_key_here"
+export ALPACA_API_KEY="AK12345ABCDEFG..."
+export ALPACA_SECRET_KEY="abcDEF123456789..."
 ```
 
-That's it. For crypto (Bitcoin, Ethereum, etc.), you don't need any account.
+> **Important:** Every time you close and reopen your terminal, you need to type
+> these export commands again. To avoid that, you can add them to your
+> `~/.bashrc` or `~/.zshrc` file (ask your developer friend for help).
+
+**Step 7 — Save the keys in a .env file (so you don't have to type them every time)**
+- In the project folder, find the file called `.env.example`
+- **Duplicate it** and rename the copy to `.env` (just `.env`, no other name)
+- Open `.env` in a text editor and paste your keys:
+
+```
+ALPACA_API_KEY=AK12345ABCDEFG...
+ALPACA_SECRET_KEY=abcDEF123456789...
+```
+
+- Save the file. The robot will read it automatically whenever you run it.
+
+> The `.env` file is listed in `.gitignore` so your keys will NEVER be
+> committed to the code repository by accident.
+
+**Step 8 — Run the robot**
+- Open a terminal and run:
+```bash
+python main.py --paper --symbol AAPL
+```
+- The robot reads the keys from `.env`, connects to Alpaca, and starts trading
+  Apple stock with fake money
+
+**That's it!** For crypto (Bitcoin, Ethereum, etc.), you don't need any of
+this — just use `--source binance` and it works immediately.
 
 ---
 

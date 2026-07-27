@@ -20,13 +20,18 @@ dependencies = [
 alpaca = [
     "alpaca-py>=0.21.0",
 ]
+yahoo = [
+    "yfinance>=0.2.0",
+]
 dev = [
     "pytest>=7.0,<9.0",
     "alpaca-py>=0.21.0",
+    "yfinance>=0.2.0",
     "pytz>=2023.3",
 ]
 all = [
     "alpaca-py>=0.21.0",
+    "yfinance>=0.2.0",
     "pytz>=2023.3",
 ]
 

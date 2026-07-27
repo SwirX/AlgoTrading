@@ -50,3 +50,11 @@ models/*.features.json
 
 # Parquet files
 *.parquet
+
+# Environment variables
+.env
+
+# Model archive (large binary files)
+models/archive/
+models/registry.json
+models/current.txt

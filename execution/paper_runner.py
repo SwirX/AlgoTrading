@@ -7,6 +7,26 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+
+def _load_env_file(path: str = ".env") -> None:
+    """Load a .env file into environment variables if it exists."""
+    env_path = Path(path)
+    if not env_path.exists():
+        return
+    with open(env_path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip("\"'")
+            if key and not os.environ.get(key):
+                os.environ[key] = value
+
+
+_load_env_file()
+
 import pandas as pd
 
 from data.download import get_provider
@@ -17,6 +37,7 @@ from data.validation import validate_and_clean
 from execution.paper_trader import PaperTrader, PaperTrade
 from execution.risk_manager import RiskLimits
 from feature_engineering.pipeline import build_features
+from models.model_registry import ModelRegistry
 from monitoring.logging_config import setup_logging
 from pipelines.auto_trainer import AutoTrainer
 
@@ -54,16 +75,29 @@ class PaperRunner:
         if source == "alpaca" and not api_key:
             logger.warning(
                 "Alpaca selected but ALPACA_API_KEY not set. "
-                "Set ALPACA_API_KEY and ALPACA_SECRET_KEY env vars, "
-                "or use --source binance for crypto."
+                "Falling back to Yahoo Finance."
             )
-            source = "binance"
+            source = "yahoo"
 
         self.provider = get_provider(
             source=source,
             api_key=api_key,
             secret_key=secret_key,
         )
+
+        if source == "alpaca":
+            try:
+                test = self.provider.fetch(symbol="AAPL", interval="1h", limit=2)
+                if test.empty:
+                    raise RuntimeError("empty response")
+            except Exception as e:
+                logger.warning(
+                    "Alpaca data access failed: %s. "
+                    "Falling back to Yahoo Finance (free, no account needed). "
+                    "To use Alpaca for data, you need a market data subscription.",
+                    e,
+                )
+                self.provider = get_provider(source="yahoo")
 
         self.storage = StorageManager(
             Path(self.config.get("paths", {}).get("duckdb", "data/processed/trading.duckdb"))
@@ -104,9 +138,15 @@ class PaperRunner:
         )
 
         self.model = AutoTrainer.load_current_model()
+        self.model_version = ModelRegistry.get_current_version() or "unknown"
         self.symbol = data_cfg.get("symbol", "AAPL")
         self.probability_threshold = paper_cfg.get("probability_threshold", 0.55)
-        self.check_interval = paper_cfg.get("check_interval_seconds", 300)
+        interval_seconds = self._interval_to_seconds(data_cfg.get("interval", "1h"))
+        configured = paper_cfg.get("check_interval_seconds", None)
+        if configured:
+            self.check_interval = configured
+        else:
+            self.check_interval = min(interval_seconds, 3600)
 
     def run(self) -> None:
         self._running = True
@@ -134,6 +174,8 @@ class PaperRunner:
 
                 if new_data is not None and not new_data.empty:
                     self._process_new_data(new_data, now)
+                elif new_data is not None and new_data.empty:
+                    logger.info("No new data — checking again in %ds", self.check_interval)
 
                 if self.trader.has_position:
                     latest_price = self._get_latest_price()
@@ -206,7 +248,7 @@ class PaperRunner:
             predicted_probability=buy_prob,
             entry_price=float(latest_candle["close"]),
             features=features_dict,
-            model_version="current",
+            model_version=self.model_version,
         )
 
         if buy_prob >= self.probability_threshold:
@@ -225,6 +267,14 @@ class PaperRunner:
                     features=features_dict,
                     timestamp=pd.Timestamp(latest_candle["timestamp"]).to_pydatetime(),
                 )
+        else:
+            logger.info(
+                "Signal too low for %s @ %s: %.2f%% (threshold: %.0f%%) — no action taken",
+                self.symbol,
+                latest_candle["timestamp"],
+                buy_prob * 100,
+                self.probability_threshold * 100,
+            )
 
     def _check_and_exit(self, now: datetime) -> None:
         latest_price = self._get_latest_price()
@@ -250,6 +300,9 @@ class PaperRunner:
                 )
                 logger.info("Prediction #%d resolved: actual_return=%.2f%%",
                             int(latest_pred["id"]), trade.pnl_pct)
+
+                stats = self.tracker.get_prediction_stats()
+                ModelRegistry.save_live_metrics(self.model_version, stats)
         except Exception as e:
             logger.warning("Could not resolve prediction: %s", e)
 
@@ -287,6 +340,13 @@ class PaperRunner:
         if "sma_20" in features and "close" in features:
             pass
         return ", ".join(parts) if parts else "Signal detected"
+
+    @staticmethod
+    def _interval_to_seconds(interval: str) -> int:
+        unit = interval[-1]
+        value = int(interval[:-1]) if len(interval) > 1 else 1
+        multipliers = {"m": 60, "h": 3600, "d": 86400, "w": 604800}
+        return value * multipliers.get(unit, 3600)
 
     def _shutdown(self) -> None:
         self._running = False

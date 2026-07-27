@@ -174,6 +174,9 @@ def get_provider(
     if source.lower() == "alpaca":
         from data.providers.alpaca_provider import AlpacaProvider
         return AlpacaProvider(api_key=api_key, secret_key=secret_key, paper=True)
+    if source.lower() in ("yahoo", "yfinance"):
+        from data.providers.yahoo_provider import YahooProvider
+        return YahooProvider()
     raise ValueError(
-        f"Unknown OHLCV provider: {source!r}. Supported: 'binance', 'alpaca'"
+        f"Unknown OHLCV provider: {source!r}. Supported: 'binance', 'alpaca', 'yahoo'"
     )

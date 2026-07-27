@@ -50,7 +50,10 @@ python main.py --config configs/default.toml --source binance --symbol ETHUSDT
 # Crypto (no API key needed)
 python main.py --paper --source binance --symbol BTCUSDT --interval 1h
 
-# US stocks (requires Alpaca API key)
+# US stocks (EASIEST — no account needed)
+python main.py --paper --source yahoo --symbol AAPL
+
+# US stocks (with Alpaca dashboard)
 export ALPACA_API_KEY="your_key_here"
 export ALPACA_SECRET_KEY="your_secret_here"
 python main.py --paper --symbol AAPL
@@ -79,7 +82,7 @@ python main.py --stats
 | Flag | Description |
 |------|-------------|
 | `--config PATH` | TOML config file path |
-| `--source STR` | Data source: `synthetic`, `binance`, `alpaca` |
+| `--source STR` | Data source: `synthetic`, `binance`, `alpaca`, `yahoo` |
 | `--symbol STR` | Trading symbol (e.g. `BTCUSDT`, `AAPL`) |
 | `--interval STR` | Candle interval: `1m`, `5m`, `15m`, `1h`, `1d` |
 | `--paper` | Run paper trading mode (continuous) |
@@ -96,7 +99,35 @@ python main.py --stats
 | `ALPACA_API_KEY` | Alpaca (stocks) | Your Alpaca API key (free from https://alpaca.markets) |
 | `ALPACA_SECRET_KEY` | Alpaca (stocks) | Your Alpaca API secret key |
 
-Binance needs no API keys.
+Binance and Yahoo need no API keys.
+
+### Using a `.env` File (Recommended)
+
+Copy `.env.example` to `.env` and fill in your keys:
+
+```bash
+cp .env.example .env
+# Then edit .env and paste your Alpaca keys
+```
+
+The robot loads `.env` automatically. The file is in `.gitignore` so your
+keys stay safe.
+
+### Getting an Alpaca Key (Optional)
+
+For US stocks, the easiest option is `--source yahoo` — no account needed.
+Only use Alpaca if you want a web dashboard to view your paper portfolio.
+
+Do **NOT** sign up for "Connect Your App" or OAuth. You want a regular account:
+
+1. Go to https://app.alpaca.markets/signup — standard brokerage sign-up
+2. Verify your email, log in at https://app.alpaca.markets
+3. In the sidebar, go to **API Keys** → **Generate New Key**
+4. Copy both the **API Key ID** and **Secret Key** (shown once only)
+5. Add them to your `.env` file
+
+> If the brokerage sign-up asks for too much personal info, just use
+> `--source yahoo` instead — it's simpler and works immediately.
 
 ---
 

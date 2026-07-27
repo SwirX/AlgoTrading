@@ -21,6 +21,7 @@ from models.council_tabular.lightgbm_baseline import (
     compute_classification_metrics,
     create_purged_split,
 )
+from models.model_registry import ModelRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -117,25 +118,31 @@ class AutoTrainer:
         }
 
         is_better = self._compare_with_current(new_metrics)
+        version_id = ModelRegistry.generate_version_id()
+
         if is_better or force:
-            model.save(CURRENT_MODEL_PATH)
-            with open(CURRENT_METRICS_PATH, "w", encoding="utf-8") as f:
-                json.dump(new_metrics, f, indent=2)
+            result_metrics = {
+                "sharpe": bt_metrics.get("annualized_sharpe", 0),
+                "win_rate": bt_metrics.get("win_rate", 0),
+                "trade_count": bt_metrics.get("trade_count", 0),
+                "max_drawdown": bt_metrics.get("max_drawdown", 0),
+                "accuracy": class_metrics.get("accuracy", 0),
+            }
+            source = "auto" if not force else "manual"
+
+            ModelRegistry.archive_model(version_id, model, result_metrics, source=source)
             self._save_history(new_metrics)
-            logger.info("New model saved (better than current: %s)", is_better)
+            logger.info("New model saved (version=%s, better=%s)", version_id, is_better)
         else:
-            logger.info("New model NOT better — keeping current model")
-            self._save_history({**new_metrics, "deployed": False})
+            result_metrics = {}
+            logger.info("New model NOT better (version=%s) — keeping current", version_id)
 
         self.storage.close()
         return {
             "success": True,
             "deployed": bool(is_better) or force,
-            "sharpe": bt_metrics.get("annualized_sharpe", 0),
-            "win_rate": bt_metrics.get("win_rate", 0),
-            "trade_count": bt_metrics.get("trade_count", 0),
-            "max_drawdown": bt_metrics.get("max_drawdown", 0),
-            "accuracy": class_metrics.get("accuracy", 0),
+            "version_id": version_id,
+            **result_metrics,
         }
 
     def _compare_with_current(self, new_metrics: dict) -> bool:

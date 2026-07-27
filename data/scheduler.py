@@ -52,6 +52,10 @@ class DataScheduler:
         now = now or datetime.now(timezone.utc)
         if not _TZ_AVAILABLE:
             return True
+        # Crypto (Binance) and Yahoo trade/fetch 24/7
+        provider_name = type(self.provider).__name__
+        if provider_name in ("BinanceProvider", "YahooProvider"):
+            return True
         now_et = now.astimezone(ET)
         day_minutes = now_et.hour * 60 + now_et.minute
         if now_et.weekday() >= 5:
@@ -77,22 +81,61 @@ class DataScheduler:
                 limit=5000,
             )
             if df.empty:
-                return df
-            existing = self._get_existing_count()
-            self.storage.save_dataframe(
-                df, self.storage.TABLE_RAW,
-                self.storage.db_path.parent.parent / "data" / "raw" / "ohlcv_raw.parquet"
-            )
-            new_count = self._get_existing_count()
-            added = new_count - existing
-            if added > 0:
-                logger.info("Added %d new candles for %s", added, self.symbol)
-            else:
                 logger.info("No new data for %s", self.symbol)
+                return df
+
+            # Yahoo truncates to dates — filter out rows before start
+            if last_ts is not None:
+                before = len(df)
+                df = df[df["timestamp"] > last_ts]
+                if df.empty:
+                    logger.info("No new data for %s (all rows were duplicates)", self.symbol)
+                    return df
+
+            if not self.storage.table_exists(self.storage.TABLE_RAW):
+                self.storage.conn.execute("""
+                    CREATE TABLE IF NOT EXISTS ohlcv_raw (
+                        timestamp TIMESTAMP WITH TIME ZONE,
+                        symbol VARCHAR,
+                        open DOUBLE,
+                        high DOUBLE,
+                        low DOUBLE,
+                        close DOUBLE,
+                        volume DOUBLE,
+                        UNIQUE (symbol, timestamp)
+                    )
+                """)
+                self.storage.conn.execute(
+                    "INSERT INTO ohlcv_raw SELECT * FROM df"
+                )
+                self._save_parquet()
+                logger.info("Added %d candles for %s (initial)", len(df), self.symbol)
+            else:
+                existing_count = self._get_existing_count()
+                self.storage.conn.execute(
+                    "INSERT OR REPLACE INTO ohlcv_raw "
+                    "SELECT * FROM df"
+                )
+                new_count = self._get_existing_count()
+                added = new_count - existing_count
+                if added > 0:
+                    self._save_parquet()
+                    logger.info("Added %d new candles for %s", added, self.symbol)
+                else:
+                    logger.info("No new data for %s", self.symbol)
             return df
         except Exception as e:
             logger.error("Failed to fetch latest data: %s", e)
             return pd.DataFrame()
+
+    def _save_parquet(self) -> None:
+        try:
+            df = self.storage.load_dataframe(self.storage.TABLE_RAW)
+            parquet_path = Path("data/raw/ohlcv_raw.parquet")
+            parquet_path.parent.mkdir(parents=True, exist_ok=True)
+            df.to_parquet(parquet_path, index=False, engine="pyarrow")
+        except Exception as e:
+            logger.warning("Could not save parquet: %s", e)
 
     def run_loop(self, interval_seconds: int = 300) -> None:
         logger.info("Starting data scheduler (check every %ds)", interval_seconds)
@@ -115,8 +158,12 @@ class DataScheduler:
             result = self.storage.conn.execute(
                 f"SELECT MAX(timestamp) FROM {self.storage.TABLE_RAW}"
             ).fetchone()
-            return pd.Timestamp(result[0], tz=timezone.utc) if result and result[0] else None
-        except Exception:
+            if result and result[0]:
+                ts = pd.Timestamp(result[0])
+                return ts.tz_convert(timezone.utc) if ts.tz else ts.tz_localize(timezone.utc)
+            return None
+        except Exception as e:
+            logger.debug("_get_last_timestamp failed: %s", e)
             return None
 
     def _get_existing_count(self) -> int:
